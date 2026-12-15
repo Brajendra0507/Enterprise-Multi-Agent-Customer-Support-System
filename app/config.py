@@ -29,5 +29,8 @@ class settings:
     QDRANT_CLUSTER_ENDPOINT = os.getenv("QDRANT_CLUSTER_ENDPOINT")
     QDRANT_COLLECTION = "RAG_Project_1"
 
+    LANGSMITH_API_KEY= os.getenv("LANGSMITH_API_KEY")
+    LANGSMITH_PROJECT_NAME = os.getenv("LANGSMITH_PROJECT_NAME")
+
 
 settings = settings()

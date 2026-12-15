@@ -46,6 +46,7 @@ langchain-text-splitters
 # pinecone
 sentence-transformers
 qdrant-client
+langchain-google-genai
 
 # 3. Utilities
 # beautifulsoup4

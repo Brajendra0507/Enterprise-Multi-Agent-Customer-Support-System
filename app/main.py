@@ -1,4 +1,5 @@
 """FastAPI API: real cloud services, durable conversation, isolated Pinecone memory."""
+import os
 import uuid, json, logging
 from pathlib import Path
 # import rius
@@ -30,16 +31,17 @@ _checkpoint_context = None
 @app.on_event('startup')
 def startup():
     global workflow, _checkpoint_context
-    if not settings.database_url: raise RuntimeError('DATABASE_URL is required')
+    if not settings.DATABASE_URL: raise RuntimeError('DATABASE_URL is required')
     init()
 
      # --- LangSmith initialization (replaces Rius) ---
     if settings.LANGSMITH_API_KEY:
-        client = Client(
-            api_key=settings.LANGSMITH_API_KEY,
-            project_name=settings.LANGSMITH_PROJECT_NAME
-        )
-        # Optional: log that LangSmith is active
+        os.environ["LANGSMITH_TRACING"] = "true"
+        os.environ["LANGSMITH_API_KEY"] = settings.LANGSMITH_API_KEY
+        if settings.LANGSMITH_PROJECT_NAME:
+            os.environ["LANGSMITH_PROJECT"] = settings.LANGSMITH_PROJECT_NAME
+
+        client = Client(api_key=settings.LANGSMITH_API_KEY)
         event('system', 'langsmith_initialized', {
             'project': settings.LANGSMITH_PROJECT_NAME
         })
@@ -48,7 +50,7 @@ def startup():
     #     rius.init(api_key=settings.rius_api_key, service_name=settings.rius_service_name,
     #               capture_content=settings.rius_capture_content)
         
-    _checkpoint_context = PostgresSaver.from_conn_string(settings.database_url)
+    _checkpoint_context = PostgresSaver.from_conn_string(settings.DATABASE_URL)
     checkpointer = _checkpoint_context.__enter__()
     checkpointer.setup()
     workflow = build(checkpointer)
@@ -135,7 +137,7 @@ def events(thread_id: str):
 
 @app.get('/api/health')
 def health():
-    return {'ok':workflow is not None,'index':settings.pinecone_index,'semantic_memory_namespace':'customer-memory'}
+    return {'ok':workflow is not None,'index':settings.PINECONE_INDEX,'semantic_memory_namespace':'customer-memory'}
 
 @app.get('/api/knowledge')
 def knowledge():
@@ -155,7 +157,7 @@ def conversation_history(thread_id: str): return history(thread_id)
 def memory_info(thread_id: str):
     # Never expose this unauthenticated in public deployments.
     return {'thread_id':thread_id,'facts':facts(thread_id),
-            'namespace':'customer-memory','index':settings.pinecone_index}
+            'namespace':'customer-memory','index':settings.PINECONE_INDEX}
 
 @app.get('/api/refund-requests/{thread_id}')
 def refund_requests(thread_id: str):

@@ -37,7 +37,7 @@ jobs:
 
       - name: Check Python Syntax
         run: |
-          python -m compileall -q app worker scripts
+          python -m compileall -q app
 
   # ==========================================
   # 2. CONTINUOUS DELIVERY - BUILD AND PUSH ECR

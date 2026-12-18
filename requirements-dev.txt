@@ -1,0 +1,104 @@
+langchain_openai
+langchain_core
+python-dotenv
+streamlit
+langchain_community
+langserve
+# langchain-ollama
+
+langsmith
+langgraph
+langgraph-prebuilt
+langgraph-sdk
+# langgraph-checkpoint-sqlite
+langgraph-cli[inmem]
+
+tavily-python
+
+langchain-groq
+# arxiv
+# Wikipedia
+
+#For multimodal RAG
+# PyMuPDF
+# transformers
+# Pillow
+# torch
+numpy
+scikit-learn
+# faiss-cpu
+
+
+#For E2E Industry Ready RAG
+# 1. Core LangChain ecosystem
+langgraph
+langchain
+langchain-core
+langchain-groq
+langchain-huggingface
+# chromadb
+# langchain-pinecone
+langchain-community
+langchain-tavily
+langchain-text-splitters
+
+# 2. Vector DB + embeddings
+# pinecone
+sentence-transformers
+qdrant-client
+langchain-google-genai
+
+# 3. Utilities
+# beautifulsoup4
+# python-dotenv
+
+#pdf
+# ppypdf
+# pdfplumber
+
+#office docs like word, ppt
+# unstructured[all-docs]
+
+#observability
+logfire
+
+#Reranking Services
+flashrank
+
+#Guardrails
+nemoguardrails
+langchain-nvidia-ai-endpoints #Langchain integration with NVIDIA AI Endpoints since Nemo is from Nvidia
+langchain-google-vertexai #Required shim for nemo guardrails to work.
+
+
+#Gateway
+litellm
+# portkey-ai
+
+#main function
+fastapi
+
+
+#EVALUATION (evals)
+ragas  #RAG specific evaluation metrics(Faithfulness, Revency, Recall)
+deepeval  #Pytest-compatible test runner wrapping RAGAS & safety metrics
+langfuse  #Live production monitoring, tracing user feedback collection
+pandas  #Dataframe for the eval Streamlit app's results table
+openai  #AsyncOpenAI client used directly by the RAGAS judge LLM 
+
+
+uvicorn[standard]>=0.30,<1
+jinja2>=3.1,<4
+# python-dotenv>=1,<2
+pydantic-settings>=2,<3
+# langgraph>=0.2,<2
+langchain-aws>=0.2,<2
+# langchain-core>=0.3,<2
+# pinecone>=5,<9
+pinecone
+# nemoguardrails>=0.12,<1
+httpx>=0.27,<1
+psycopg[binary,pool]>=3.2,<4
+langgraph-checkpoint-postgres>=2,<4
+# glassflow-rius>=1,<2
+

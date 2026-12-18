@@ -79,7 +79,7 @@ jobs:
           IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 
           echo "Building Docker image..."
-          docker build -t "$IMAGE" .
+          docker build --provenance=false -t "$IMAGE" .
 
           echo "Pushing image to Amazon ECR..."
           docker push "$IMAGE"
@@ -169,6 +169,7 @@ jobs:
           AWS_REGION: ${{ secrets.AWS_REGION }}
           S3_BUCKET: ${{ secrets.S3_BUCKET }}
 
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
           BEDROCK_EMBED_MODEL: ${{ secrets.BEDROCK_EMBED_MODEL }}
@@ -198,6 +199,8 @@ jobs:
             AWS_SECRET_ACCESS_KEY
             AWS_REGION
             S3_BUCKET
+
+            GROQ_API_KEY
             GEMINI_API_KEY
 
             BEDROCK_EMBED_MODEL
@@ -250,6 +253,7 @@ jobs:
 
           # GEMINI
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 
           # Bedrock
           BEDROCK_EMBED_MODEL: ${{ secrets.BEDROCK_EMBED_MODEL }}
@@ -287,6 +291,7 @@ jobs:
             -e AWS_DEFAULT_REGION \
             -e S3_BUCKET \
             -e GEMINI_API_KEY \
+            -e GROQ_API_KEY \
             -e BEDROCK_EMBED_MODEL \
             -e BEDROCK_CHAT_MODEL \
             -e EMBED_DIM \

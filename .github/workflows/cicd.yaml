@@ -138,6 +138,16 @@ jobs:
 
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
           echo "ECR image URI constructed successfully"
+      
+      # ----------------------------------------
+      # FREE DISK SPACE
+      # ----------------------------------------
+
+      - name: Free Disk Space
+        run: |
+          docker rm -f atlas-enterprise-ai || true
+          docker system prune -af
+
 
       # ----------------------------------------
       # PULL IMAGE
@@ -318,7 +328,7 @@ jobs:
       # ----------------------------------------
       # CLEANUP
       # ----------------------------------------
-
       - name: Clean Unused Docker Images
+        if: always()
         run: |
-          docker image prune -f
+          docker system prune -af

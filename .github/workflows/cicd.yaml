@@ -1,7 +1,5 @@
 name: Atlas Enterprise AI CI/CD
-env:
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-  PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
+
 
 on:
   push:
@@ -171,6 +169,8 @@ jobs:
           AWS_REGION: ${{ secrets.AWS_REGION }}
           S3_BUCKET: ${{ secrets.S3_BUCKET }}
 
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
           BEDROCK_EMBED_MODEL: ${{ secrets.BEDROCK_EMBED_MODEL }}
           BEDROCK_CHAT_MODEL: ${{ secrets.BEDROCK_CHAT_MODEL }}
           EMBED_DIM: ${{ secrets.EMBED_DIM }}
@@ -198,6 +198,8 @@ jobs:
             AWS_SECRET_ACCESS_KEY
             AWS_REGION
             S3_BUCKET
+            GEMINI_API_KEY
+
             BEDROCK_EMBED_MODEL
             BEDROCK_CHAT_MODEL
             EMBED_DIM
@@ -246,6 +248,9 @@ jobs:
           AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
           S3_BUCKET: ${{ secrets.S3_BUCKET }}
 
+          # GEMINI
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
           # Bedrock
           BEDROCK_EMBED_MODEL: ${{ secrets.BEDROCK_EMBED_MODEL }}
           BEDROCK_CHAT_MODEL: ${{ secrets.BEDROCK_CHAT_MODEL }}
@@ -281,6 +286,7 @@ jobs:
             -e AWS_REGION \
             -e AWS_DEFAULT_REGION \
             -e S3_BUCKET \
+            -e GEMINI_API_KEY \
             -e BEDROCK_EMBED_MODEL \
             -e BEDROCK_CHAT_MODEL \
             -e EMBED_DIM \
@@ -318,8 +324,10 @@ jobs:
           fi
 
           curl --fail --silent --show-error \
-            --retry 5 \
-            --retry-delay 3 \
+            --retry 12 \
+            --retry-delay 5 \
+            --retry-connrefused \
+            --retry-all-errors \
             http://127.0.0.1:8000/ \
             > /dev/null
 

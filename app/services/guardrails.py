@@ -23,7 +23,7 @@ def get_rails():
     from nemoguardrails import LLMRails, RailsConfig
     from app.services.aws_client import bedrock_runtime_client
     cfg = RailsConfig.from_path(str(Path(__file__).resolve().parents[2] / 'rails'))
-    llm = ChatGroq(api_key = settings.GROQ_API_KEY, model=settings.GROQ_MODEL, temperature=0.7)
+    llm = ChatGroq(api_key = settings.GROQ_API_KEY, model=settings.GROQ_MODEL, temperature=0, max_tokens=50,)
     return LLMRails(cfg, llm=llm)
 
 def validate(text):

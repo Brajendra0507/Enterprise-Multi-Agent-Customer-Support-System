@@ -21,7 +21,7 @@ class settings:
     ENABLE_NEMO = True
 
     GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-    GROQ_MODEL = "qwen/qwen3.8-27b"
+    GROQ_MODEL = "openai/gpt-oss-20b"
     AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
     PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")

@@ -1,17 +1,51 @@
 """PostgreSQL is the transactional source of truth; seed data is idempotent."""
-import json, uuid
+import json, uuid, logging, queue, threading
 from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 from app.config import settings
 
+from langsmith import traceable
 
-DATA=Path(__file__).resolve().parents[1]/'data'
+logger = logging.getLogger(__name__)
+
+DATA = Path(__file__).resolve().parents[1] / 'data'
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _get_pool():
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            if not settings.DATABASE_URL:
+                raise RuntimeError('DATABASE_URL is required')
+            _pool = ConnectionPool(
+                settings.DATABASE_URL,
+                min_size=2,
+                max_size=5,
+                max_idle=60,
+                kwargs={
+                    'row_factory': dict_row,
+                    'keepalives': 1,            # keep idle connections from being dropped
+                    'keepalives_idle': 30,
+                    'keepalives_interval': 10,
+                    'keepalives_count': 3,
+                },
+                open=True,
+            )
+        return _pool
 
 
 def connect():
-    if not settings.DATABASE_URL: raise RuntimeError('DATABASE_URL is required')
-    return psycopg.connect(settings.DATABASE_URL,row_factory=dict_row)
+    return _get_pool().connection()
+
+
+# def connect():
+#     if not settings.DATABASE_URL: raise RuntimeError('DATABASE_URL is required')
+#     return psycopg.connect(settings.DATABASE_URL,row_factory=dict_row)
 
 
 def init():
@@ -27,10 +61,32 @@ def init():
         for d in json.loads((DATA/'policies.json').read_text()):
             c.execute('INSERT INTO knowledge_documents(id,title,body) VALUES(%s,%s,%s) ON CONFLICT (id) DO NOTHING',(d['id'],d['title'],d['text']))
 
+_jobs = queue.Queue()
 
-def event(thread,kind,detail):
-    with connect() as c:c.execute('INSERT INTO events(id,thread_id,kind,detail) VALUES(%s,%s,%s,%s::jsonb)',(uuid.uuid4(),thread,kind,json.dumps(detail,default=str)))
 
+def _worker():
+    while True:
+        fn, args = _jobs.get()
+        try:
+            fn(*args)
+        except Exception:
+            logger.exception('background db write failed')
+
+
+threading.Thread(target=_worker, daemon=True).start()
+
+
+def _write_event(thread, kind, detail):
+    with connect() as c:
+        c.execute('INSERT INTO events(id,thread_id,kind,detail) VALUES(%s,%s,%s,%s::jsonb)',
+                  (uuid.uuid4(), thread, kind, json.dumps(detail, default=str)))
+
+
+def event(thread, kind, detail):
+    _jobs.put((_write_event, (thread, kind, detail)))
+
+def message_bg(thread, role, content):
+    _jobs.put((message, (thread, role, content)))    
 
 def message(thread,role,content):
     with connect() as c:c.execute('INSERT INTO messages(id,thread_id,role,content) VALUES(%s,%s,%s,%s)',(uuid.uuid4(),thread,role,content))
@@ -43,7 +99,7 @@ def history(thread,limit=12):
 def policies():
     with connect() as c:return c.execute('SELECT id,title,body FROM knowledge_documents ORDER BY id').fetchall()
 
-
+@traceable
 def get_order(order_id):
     with connect() as c:
         row=c.execute('SELECT * FROM orders WHERE id=%s',(order_id,)).fetchone()
@@ -60,7 +116,7 @@ def save_fact(thread_id, key, value):
     with connect() as c:
         c.execute('INSERT INTO memory_facts(thread_id,key,value) VALUES(%s,%s,%s) ON CONFLICT(thread_id,key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()', (thread_id,key,value))
 
-
+@traceable
 def facts(thread_id):
     with connect() as c:
         return {r['key']: r['value'] for r in c.execute('SELECT key,value FROM memory_facts WHERE thread_id=%s',(thread_id,)).fetchall()}

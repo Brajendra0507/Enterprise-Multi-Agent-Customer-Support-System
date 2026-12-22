@@ -17,6 +17,11 @@ from app.services.facts import extract_facts
 from app.services.memory import seed_policies, upsert_fact, index
 from app.agents.workflow import build
 
+from concurrent.futures import ThreadPoolExecutor 
+from app.db import message_bg 
+_executor = ThreadPoolExecutor(max_workers=4)
+
+
 
 BASE = Path(__file__).parent
 
@@ -86,32 +91,41 @@ def home(request: Request): return templates.TemplateResponse(request, 'index.ht
 @traceable
 def chat(req: ChatRequest):
     thread = req.thread_id or str(uuid.uuid4())
-    if req.thread_id:
-        old = workflow.get_state({'configurable': {'thread_id': thread}})
-        if old.interrupts:
-            raise HTTPException(409,'Resolve pending human approval before sending another message.')
+    config = {'configurable': {'thread_id': thread}}
+
+    # The pending-approval lookup (a DB read) runs while the guardrail check runs.
+    check = _executor.submit(workflow.get_state, config) if req.thread_id else None
+
+    blocked = None
     try:
         validate(req.question)
     except ValueError as e:
-        event(thread,'guardrail_blocked',{'reason':str(e)})
-        return {'thread_id':thread,'status':'completed','answer':'I cannot help with that request.'}
+        blocked = e
+
+    if check is not None and check.result().interrupts:
+        raise HTTPException(409, 'Resolve pending human approval before sending another message.')
+    if blocked:
+        event(thread, 'guardrail_blocked', {'reason': str(blocked)})
+        return {'thread_id': thread, 'status': 'completed', 'answer': 'I cannot help with that request.'}
+
     try:
-        # Explicit facts are persisted in Postgres and Pinecone. Do not swallow vector errors.
         extracted = extract_facts(req.question)
-        for key,value in extracted.items():
-            upsert_fact(thread,key,value)
-            save_fact(thread,key,value)
-        message(thread,'user',req.question)
-        workflow.invoke({'question':req.question,'thread_id':thread},
-                        config={'configurable':{'thread_id':thread}})
+        for key, value in extracted.items():
+            upsert_fact(thread, key, value)
+            save_fact(thread, key, value)
+        message_bg(thread, 'user', req.question)
+        workflow.invoke({'question': req.question, 'thread_id': thread},
+                        config=config,
+                        durability='exit')
         result = view(thread)
-        if result['status']=='completed': message(thread,'assistant',result['answer'])
+        if result['status'] == 'completed':
+            message_bg(thread, 'assistant', result['answer'])
         return result
     except Exception as e:
         logging.getLogger(__name__).exception('Chat workflow failed')
-        event(thread,'error',{'error_type':type(e).__name__,'message':str(e)[:300]})
-        raise HTTPException(500,'Workflow failed; inspect server logs and /api/events/{thread_id}.')
-
+        event(thread, 'error', {'error_type': type(e).__name__, 'message': str(e)[:300]})
+        raise HTTPException(500, 'Workflow failed; inspect server logs and /api/events/{thread_id}.')
+    
 
 @app.post('/api/approve')
 @traceable

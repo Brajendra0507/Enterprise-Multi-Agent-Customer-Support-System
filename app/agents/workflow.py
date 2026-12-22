@@ -57,7 +57,8 @@ def supervisor(s):
     intent = classify(q)
     
     # The query is always searched against thread-isolated semantic memory.
-    memories = search_memories(tid, q)
+    # memories = search_memories(tid, q)
+    memories = search_memories(tid, q) if intent == 'memory' else []
     
     event(tid, 'supervisor', {'intent': intent, 'order_id': oid, 'memories_found': len(memories)})
     

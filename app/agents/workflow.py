@@ -13,6 +13,7 @@ from app.services.llm import respond
 
 
 ORDER_RE = re.compile(r'\bORD[- ]?(\d{4})\b', re.I)
+ANY_ORDER_RE = re.compile(r'\bORD[- ]?\d+', re.I)
 
 
 class State(TypedDict, total=False):
@@ -27,44 +28,88 @@ class State(TypedDict, total=False):
     answer: str
     memories: list[str]
     known_facts: dict[str, str]
+    bad_order_ref: str
 
+
+
+# Questions ABOUT a refund that already exists, which are not requests for a new one
+_REFUND_QUERIES = ('refund status', 'status of my refund', 'status of the refund', 'where is my refund',
+                   'has my refund', 'was my refund', 'refunded yet', 'when will my refund',
+                   'when will i get my refund')
+
+# Phrases where the user is asking for a refund to be started
+_REFUND_ACTIONS = ('i want a refund', 'i want refund', 'want a refund', 'request a refund', 'request refund',
+                   'process a refund', 'issue a refund', 'initiate a refund', 'start a refund',
+                   'refund my', 'refund me', 'refund for', 'refund the', 'refund order', 'refund ord',
+                   'please refund', 'money back', 'cancel my order', 'cancel order')
+
+# Words that show the user is asking for information, not an action
+_INFO_WORDS = ('policy', 'how many days', 'how long', 'eligible', 'return window', 'shipping fee', 'shipping charge')
+
+_POLICY_PHRASES = ('policy', 'return window', 'return a product', 'return an item',
+                   'how many days', 'shipping fee', 'shipping charge', 'cancellation', 'refund timing',
+                   'how long does it take', 'damaged product', 'damaged item', 'lost in transit', 'eligible for')
+
+_STATUS_PHRASES = ('status', 'where is', 'check order', 'check my order',
+                   'has my order', 'delivery', 'delayed', 'shipped', 'order')
 
 
 def classify(q):
     q = q.lower()
+    if q.strip(' ?.!') in ('refund', 'refund please', 'a refund', 'need a refund', 'i need a refund'):
+        return 'refund'
     if memory_question(q): return 'memory'
-    if any(x in q for x in ('i want a refund', 'request a refund', 'process a refund', 'issue a refund',
-        'initiate a refund', 'refund my', 'refund me', 'money back', 'cancel my order', 'start a refund',
-        'refund for order', 'please refund', 'want my money back')): return 'refund'
-    if any(x in q for x in ('policy', 'return window', 'return a product', 'return an item',
-        'how many days', 'shipping fee', 'shipping charge', 'cancellation', 'refund timing',
-        'how long does it take', 'damaged product', 'damaged item', 'lost in transit', 'eligible for')): return 'policy'
-    if any(x in q for x in ('status', 'where is', 'check order', 'check my order',
-        'has my order', 'delivery', 'delayed', 'shipped', 'order')): return 'status'
+    refund_query = any(x in q for x in _REFUND_QUERIES)
+    info_q = any(x in q for x in _INFO_WORDS)
+    if not refund_query and not info_q and any(x in q for x in _REFUND_ACTIONS):
+        return 'refund'
+    if info_q or any(x in q for x in _POLICY_PHRASES): return 'policy'
+    if refund_query: return 'status'           # shows the order's current status, including "Refund approved"
+    if 'refund' in q and ANY_ORDER_RE.search(q): return 'refund'   # e.g. "ORD-1006 refund"
+    if any(x in q for x in _STATUS_PHRASES): return 'status'
     return 'general'
 
 
 
+# @traceable
+# def supervisor(s):
+#     q = s['question']; 
+#     tid = s['thread_id']
+    
+#     known = facts(tid)
+#     match = ORDER_RE.search(q)
+#     oid = 'ORD-' + match.group(1) if match else known.get('order_id', '')
+    
+#     intent = classify(q)
+    
+#     # The query is always searched against thread-isolated semantic memory.
+#     # memories = search_memories(tid, q)
+#     memories = search_memories(tid, q) if intent == 'memory' else []
+    
+#     event(tid, 'supervisor', {'intent': intent, 'order_id': oid, 'memories_found': len(memories)})
+    
+#     return {'intent': intent, 'order_id': oid, 'known_facts': known, 'memories': memories,
+#             'order': None, 'policy': '', 'decision': '', 'answer': ''}
+
 @traceable
 def supervisor(s):
-    q = s['question']; 
+    q = s['question']
     tid = s['thread_id']
-    
     known = facts(tid)
-    match = ORDER_RE.search(q)
-    oid = 'ORD-' + match.group(1) if match else known.get('order_id', '')
-    
     intent = classify(q)
-    
-    # The query is always searched against thread-isolated semantic memory.
-    # memories = search_memories(tid, q)
+    match = ORDER_RE.search(q)
+    loose = ANY_ORDER_RE.search(q)
+    bad_ref = ''
+    if match:
+        oid = 'ORD-' + match.group(1)
+    elif loose:                     # an order-like ID that isn't valid, e.g. ORD-10044
+        oid, bad_ref = '', loose.group(0).upper()
+    else:
+        oid = known.get('order_id', '')
     memories = search_memories(tid, q) if intent == 'memory' else []
-    
     event(tid, 'supervisor', {'intent': intent, 'order_id': oid, 'memories_found': len(memories)})
-    
     return {'intent': intent, 'order_id': oid, 'known_facts': known, 'memories': memories,
-            'order': None, 'policy': '', 'decision': '', 'answer': ''}
-
+            'order': None, 'policy': '', 'decision': '', 'answer': '', 'bad_order_ref': bad_ref}
 
 
 @traceable
@@ -80,17 +125,26 @@ def policy_agent(s):
     return {'policy': '\n\n'.join(passages), 'policy_source': 'pinecone'}
 
 def route(s):
-    return 'order_agent' if s['intent'] in ('refund', 'status') else ('policy_agent' if s['intent']=='policy' else 'answer_agent')
+    if s.get('bad_order_ref') and s['intent'] in ('refund', 'status'):
+        return 'answer_agent'
+    return 'order_agent' if s['intent'] in ('refund', 'status') else ('policy_agent' if s['intent'] == 'policy' else 'answer_agent')
+
+# def after_order(s):
+#     return 'policy_agent' if s['intent']=='refund' else 'answer_agent'
+
+# def after_policy(s):
+#     return 'approval_agent' if s['intent']=='refund' and s.get('order') else 'answer_agent'
+
 
 def after_order(s):
-    return 'policy_agent' if s['intent']=='refund' else 'answer_agent'
+    return 'approval_agent' if s['intent'] == 'refund' and s.get('order') else 'answer_agent'
 
-def after_policy(s):
-    return 'approval_agent' if s['intent']=='refund' and s.get('order') else 'answer_agent'
 
 @traceable
 def approval_agent(s):
     order = s['order']
+    if str(order.get('status', '')).lower() == 'cancelled':
+        return {'decision': 'not_refundable'}
     if order['refunded']: return {'decision': 'already_refunded'}
     if order['delivered']: return {'decision': 'needs_return_review'}
     request_id = record_refund_request(s['thread_id'],s['order_id'],order['amount'])
@@ -108,7 +162,11 @@ def answer_agent(s):
     intent = s['intent']
     known = s.get('known_facts') or {}; 
     memories = s.get('memories') or []
-    if intent == 'memory':
+    if s.get('bad_order_ref') and intent in ('status', 'refund'):
+        answer = (f"I couldn't find an order numbered {s['bad_order_ref']}. "
+                  "Order numbers look like ORD-1003, so please check and try again.")
+        
+    elif intent == 'memory':
         context = '\n'.join(f'{k}: {v}' for k,v in known.items()) + '\n' + '\n'.join(memories)
         prior = history(tid, limit=20)
         transcript = '\n'.join(f"{m['role']}: {m['content']}" for m in prior)
@@ -136,6 +194,7 @@ def answer_agent(s):
             answer = {'approved': 'The human reviewer approved the refund request. The order record was updated; no payment gateway transfer was executed.',
                       'rejected': 'The human reviewer rejected this refund request.',
                       'needs_return_review': 'This delivered order needs a separate return investigation before a refund can be considered.',
+                      'not_refundable': 'This order was cancelled, so there is nothing to refund.',
                       'already_refunded': 'This order has already been marked as refunded.'}.get(s.get('decision'), 'Awaiting human review.')
     elif not s.get('order_id'): answer = 'Please provide an order number, for example ORD-1003.'
     elif not s.get('order'): answer = 'Order not found. Please check your order number.'
@@ -151,8 +210,10 @@ def build(checkpointer):
         g.add_node(name, fn)
     g.add_edge(START,'supervisor')
     g.add_conditional_edges('supervisor',route,{'order_agent':'order_agent','policy_agent':'policy_agent','answer_agent':'answer_agent'})
-    g.add_conditional_edges('order_agent',after_order,{'policy_agent':'policy_agent','answer_agent':'answer_agent'})
-    g.add_conditional_edges('policy_agent',after_policy,{'approval_agent':'approval_agent','answer_agent':'answer_agent'})
+    # g.add_conditional_edges('order_agent',after_order,{'policy_agent':'policy_agent','answer_agent':'answer_agent'})
+    g.add_conditional_edges('order_agent',after_order,{'approval_agent': 'approval_agent', 'answer_agent': 'answer_agent'})
+    # g.add_conditional_edges('policy_agent',after_policy,{'approval_agent':'approval_agent','answer_agent':'answer_agent'})
+    g.add_edge('policy_agent', 'answer_agent')
     g.add_edge('approval_agent','answer_agent')
     g.add_edge('answer_agent',END)
     return g.compile(checkpointer=checkpointer)

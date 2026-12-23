@@ -6,6 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from app.config import settings
+from langsmith import traceable
 
 logger = logging.getLogger(__name__)
 
@@ -37,17 +38,23 @@ def get_rails():
 
 
 def _nemo_blocks(text):
-    """True if NeMo's input rail blocks the message. If NeMo itself fails, log and allow
-    (the regex rules above still apply). Change `return False` to `return True` to fail closed."""
+    """True if NeMo's input rail blocks the message. If NeMo itself fails, log and allow."""
     try:
-        result = get_rails().generate(messages=[{'role': 'user', 'content': text}])
-        content = result.get('content', '') if isinstance(result, dict) else getattr(result, 'content', '')
+        result = get_rails().generate(
+            messages=[{'role': 'user', 'content': text}],
+            options={'rails': ['input']},          # run only the input rail, no reply generation
+        )
+        if hasattr(result, 'response'):             # passing options returns a GenerationResponse
+            resp = result.response
+            content = resp[0].get('content', '') if isinstance(resp, list) and resp else str(resp)
+        else:
+            content = result.get('content', '') if isinstance(result, dict) else getattr(result, 'content', '')
         return 'i cannot help with that request' in str(content).lower()
     except Exception:
         logger.exception('NeMo guardrail check failed; continuing without it')
         return False
 
-
+@traceable
 def validate(text):
     if len(text) > 2000:
         raise ValueError('Message too long (maximum 2000 characters).')

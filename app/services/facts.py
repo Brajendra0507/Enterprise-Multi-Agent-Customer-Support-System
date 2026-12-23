@@ -1,5 +1,6 @@
 """Extract explicit personal facts. Store only user-declared facts, never model guesses."""
 import re
+from langsmith import traceable
 
 PATTERNS = [
     ('name', r'\bmy name is\s+([a-z][a-z -]{0,35}?)(?=\s+and\b|[.,!?]|$)'),
@@ -9,6 +10,7 @@ PATTERNS = [
     ('notification_preference', r'\bi prefer\s+(email|sms|text|phone)\s+notifications?'),
 ]
 
+@traceable
 def extract_facts(text):
     found = {}
     for key, pattern in PATTERNS:

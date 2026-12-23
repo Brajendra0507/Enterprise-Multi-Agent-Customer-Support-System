@@ -77,6 +77,7 @@ class ApprovalRequest(BaseModel):
     thread_id: str
     approved: bool
 
+@traceable
 def view(thread_id):
     state = workflow.get_state({'configurable': {'thread_id': thread_id}})
     if state.interrupts:

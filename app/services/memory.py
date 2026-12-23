@@ -2,6 +2,8 @@
 import hashlib, json, time
 from functools import lru_cache
 from app.config import settings
+from langsmith import traceable
+
 DIM = 1024
 
 @lru_cache(maxsize=1)
@@ -85,7 +87,7 @@ def search_policies(question, top_k=4):
                            include_metadata=True, namespace='company-policy')
     return [m.metadata['text'] for m in result.matches if m.metadata and m.metadata.get('text')]
 
-
+@traceable
 def upsert_fact(thread_id, key, value):
     """Stable vector ID overwrites old preference when updated; scoped by thread."""
     text = f'{key}: {value}'

@@ -21,4 +21,5 @@ tests = {
     "Refund status": "status",
 }
 for q, want in tests.items():
-    print('OK ' if classify(q) == want else 'BAD', want, '|', q)
+    got = classify(q)
+    print('OK ' if got == want else f'BAD (got {got})', want, '|', q)
